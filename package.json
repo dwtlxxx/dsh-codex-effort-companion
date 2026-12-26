@@ -1,0 +1,69 @@
+{
+  "name": "dsh-codex-effort-companion",
+  "version": "0.5.1",
+  "description": "Upgrades DSH's own reasoning-effort row with a continuous elastic slider and an optional Ultra stop (real max plus an editable per-session instruction). Model switching stays official.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "icon": "./icon.svg",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dwtlxxx/dsh-codex-effort-companion.git"
+  },
+  "homepage": "https://github.com/dwtlxxx/dsh-codex-effort-companion#readme",
+  "bugs": {
+    "url": "https://github.com/dwtlxxx/dsh-codex-effort-companion/issues"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "ultra-prompt.md",
+    "cordis.patch.yml",
+    "icon.svg",
+    "locale",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "src",
+    "scripts",
+    "test"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs --check && node test/contract.test.mjs && node test/host.test.mjs"
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.5 <0.3.1-0"
+  },
+  "optionalDependencies": {
+    "@deepseek-ai/schemastery": "^3.18.5",
+    "@deepseek-ai/cosmokit": "^1.8.6"
+  },
+  "bundledDependencies": [
+    "@deepseek-ai/schemastery",
+    "@deepseek-ai/cosmokit"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  }
+}
