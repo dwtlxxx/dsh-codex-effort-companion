@@ -23,11 +23,12 @@ function loadBundle(extraWindow = {}) {
   return { definition, plugin: definition.factory(() => React), sandbox };
 }
 
-test('module id, namespace and v0.5.1 display metadata agree', () => {
+test('module id, namespace and v0.5.2 display metadata agree', () => {
   const { definition, plugin } = loadBundle();
   assert.equal(definition.id, pkg.name);
   assert.equal(plugin.__test.NS, pkg.name);
-  assert.equal(pkg.version, '0.5.1');
+  assert.equal(pkg.version, '0.5.2');
+  assert.equal(pkg.engines.dsh, '^0.4.0-rc.1');
   assert.equal(pkg.exports['./client'], './client.js');
   assert.deepEqual(pkg.dsh.bundle, { patch: './cordis.patch.yml' });
   assert.ok(pkg.files.includes('client.js'));

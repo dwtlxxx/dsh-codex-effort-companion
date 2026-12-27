@@ -1,4 +1,4 @@
-# 设计与边界 · v0.5.1
+# 设计与边界 · v0.5.2
 
 ## Ultra 虚拟档
 
@@ -61,3 +61,10 @@ Ultra 的 `committedIndex` 由 `ultraActive` 决定；拖动中的 `settleIndex`
 - 失败状态：selectionKey 变更新增 seq、清 error/lastFailedRef（旧重试请求失效）。重试快捷键 T，reset R 带 `aria-keyshortcuts`。
 - 依赖/死字段：client inject 仅 4 个实际服务；latest 移除 selection/committedIndex；拖动始终读 latest stops。
 - 打包：files 含 src/scripts/test；optionalDependencies + bundledDependencies 包含 schemastery/cosmokit；`npm pack --dry-run` 53 项、含两套 runtime。
+
+## v0.5.2 · DSH 0.4.0-rc.1 兼容
+
+- 运行版本从 0.3.0-rc.5 升至 0.4.0-rc.1；旧 engines `>=0.3.0-rc.5 <0.3.1-0` 的 upper bound 是唯一拒绝原因，改为 `^0.4.0-rc.1`（含后续 0.4.x，不含 0.5）。
+- 阅读已安装 0.4.0-rc.1 的 upgrade-guide v0.4.0-alpha.1/2/3：清单中的 Cordis service key/timer/agentLoop/workspace/transcript-width/client commands 等改动不触及本插件实际 surfaces。
+- 0.4 的 ModelSelect 仍有根 `[data-model-menu]`、`role="menu"`、前两个根 `menuitem`、第二个内的 span 值；trigger 仍有 `aria-haspopup="menu"`/`title`。`conversation.input.right` slot 仍存在、scope=session、registration shape 不变。
+- `systemPrompt.section/getSectionOrder`、`webServer.register` 签名未变；Config schema、client slot occupant 在 0.4 上实测 active。

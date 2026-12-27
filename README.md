@@ -1,4 +1,4 @@
-# Codex effort studio · v0.5.1
+# Codex effort studio · v0.5.2
 
 增强 DSH 官方「推理等级」行：连续弹力滑条、同步渐变值，在条件满足时追加可选的 **Ultra** 档，并为它提供独占高能特效、进入阻力与可编辑的注入指令。
 
@@ -67,7 +67,8 @@ DSH Desktop → 插件 → 添加插件，选择克隆下来的目录并启用�
 
 ## 兼容与验证
 
-- 包 **0.5.1**，DSH Desktop `0.3.0-rc.5`，`engines.dsh: >=0.3.0-rc.5 <0.3.1-0`。
+- 包 **0.5.2**，DSH Desktop `0.4.0-rc.1`，`engines.dsh: ^0.4.0-rc.1`。
+- v0.5.2 兼容性更新：旧 `engines.dsh` 上限拒绝了 0.4.0-rc.1；对照 0.4.0-alpha.1/2/3 升级指南，本插件使用的 slot、systemPrompt、webServer、模型菜单 DOM 钩子均保留。重载后插件 fiber `active`、Config 为 `schema`、客户端 `conversation.input.right` occupant `active:true`。
 - `npm test`：先 `scripts/build.mjs --check` 验证产物不陈旧，再 **31 / 31** 通过（客户端 24 + 宿主 7）；`client.js` 63.1KB / 946 行。
 - 官方 Config 已被运行中的 `cordis_inspect` 识别为 `schema`（三项 volatile）；插件版本 HMR 应用成功。
 - v0.3 期间确实观察到宿主 Ultra section 进入当前会话，离开 Ultra 后 DSH 提示该 section 的 earlier instructions 不再适用，说明条件注入/撤回路径工作。

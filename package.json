@@ -1,6 +1,6 @@
 {
   "name": "dsh-codex-effort-companion",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Upgrades DSH's own reasoning-effort row with a continuous elastic slider and an optional Ultra stop (real max plus an editable per-session instruction). Model switching stays official.",
   "private": true,
   "type": "module",
@@ -41,7 +41,7 @@
     "test": "node scripts/build.mjs --check && node test/contract.test.mjs && node test/host.test.mjs"
   },
   "engines": {
-    "dsh": ">=0.3.0-rc.5 <0.3.1-0"
+    "dsh": "^0.4.0-rc.1"
   },
   "optionalDependencies": {
     "@deepseek-ai/schemastery": "^3.18.5",

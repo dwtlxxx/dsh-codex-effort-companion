@@ -1,6 +1,6 @@
-# 验证记录 · v0.5.1
+# 验证记录 · v0.5.2
 
-日期：2026-12-26；Windows，DSH Desktop `0.3.0-rc.5`，profile `desktop`。
+日期：2026-12-27；Windows，DSH Desktop `0.4.0-rc.1`，profile `desktop`（v0.5.1 的 2026-12-26 记录保留在下方）。
 
 ## 自动检查（最终轮）
 
@@ -10,7 +10,7 @@
 | `node scripts/build.mjs --check`（已包含在 `npm test`） | 通过：产物与当前 src/core/styles 逐字节同步 |
 | `node --check index.js` / `src/core.js` / `src/ultra.js` / `src/client.js` / `client.js` | 通过 |
 | `npm test` | **31 / 31 通过**：客户端/合同 24 项，宿主 7 项 |
-| package | `0.5.1`；`optionalDependencies` + `bundledDependencies`：`@deepseek-ai/schemastery`、`@deepseek-ai/cosmokit` |
+| package | `0.5.2`；`engines.dsh: ^0.4.0-rc.1`；`optionalDependencies` + `bundledDependencies`：`@deepseek-ai/schemastery`、`@deepseek-ai/cosmokit` |
 | `npm pack --dry-run --json --ignore-scripts --cache <TEMP>` | 通过：53 文件；含 src/scripts/test 与两套 vendored runtime |
 | `plugin_manager set_plugin include:dsh-codex-effort-companion enabled:true` | `applied`（最终构建 HMR） |
 | `cordis_inspect Config.listConfigs name:...`（此前已验） | `status: schema`，volatile `prompt`、`ultraFlash`、`ultraFlashText` |
@@ -49,3 +49,11 @@
 
 - 已 HMR 应用，版本/Config/提示词注入历史记录此前实机验证；v0.5.1 完成后仅做构建和自动测试，没有在真实界面再次逐项操作快捷键/blur/ResizeObserver/reduced-motion。那些是源码 + 回归断言，非实拍结论。
 - 深色、窄屏、reduced-motion 的真机回归与大样本 FPS 未做；Ultra 仍只是提示词注入，不提高真实额度/token 上限。
+
+## v0.5.2 · DSH 0.4.0-rc.1 兼容修复
+
+- `Runtime.getVersion` 返回 `0.4.0-rc.1`；`list_bundles` 显示旧行 `incompatible-version`：`engines.dsh: >=0.3.0-rc.5 <0.3.1-0` 拒绝当前版本，`rows: []`。
+- 对照 `upgrade-guide` 的 `v0.4.0-alpha.1`、`v0.4.0-alpha.2`、`v0.4.0-alpha.3` 索引；无本项目实际使用的 slot/API 破坏（timer、agentLoop、workspace、transcript 宽度、client-commands/input-trigger、Cordis `.`→`:` service key 等未使用）。
+- 0.4.0-rc.1 的 `dsh-client-ui-model-selection@0.4.0-rc.1` ModelSelect.tsx 仍有 `data-model-menu`、根 `role="menu"`、两个 root `menuitem`、trigger 的 `aria-haspopup="menu"`/`title`；`conversation.input.right` 在 Slots 中 available。
+- 将 `engines.dsh` 改为 `^0.4.0-rc.1`、包版本升到0.5.2，`set_bundle dsh-codex-effort-companion enabled:true` 返回 applied；随后 `list_plugins` 显示 `include:dsh-codex-effort-companion` `enabled:true`、`fiberPhase:"active"`；`Config.listConfigs` 为 `schema`；Slots occupant `codex-effort-companion` `active:true`。
+- 自动测试 **31 / 31** 通过，`build.mjs --check` 通过；未在 0.4 上逐项操作所有滑条手势（runtime 激活/注册已实测）。
