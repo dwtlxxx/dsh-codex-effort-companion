@@ -106,6 +106,7 @@ window.__ModuleLoader__.load({
       const dragPointerRef = useRef(null);
       const dragFrameRef = useRef(null);
       const dragXRef = useRef(0);
+      const dragRectRef = useRef(null);
       const timerRef = useRef(null);
       const seqRef = useRef(0);
       const mountedRef = useRef(true);
@@ -198,19 +199,19 @@ window.__ModuleLoader__.load({
       function finishDrag(fraction) {
         if (!selection || !stops.length) return;
         const index = indexForFraction(fraction, stops.length);
-        cancelDragFrame(); setDragFraction(null); setDragging(false); dragPointerRef.current = null;
+        cancelDragFrame(); setDragFraction(null); setDragging(false); dragPointerRef.current = null; dragRectRef.current = null;
         if (index === committedIndex) { setSettleIndex(null); return; }
         setSettleIndex(index);
         void commit(selectionForStop(selection, stops[index]), stops[index]);
       }
 
       function cancelDrag() {
-        cancelDragFrame(); setDragFraction(null); setDragging(false); dragPointerRef.current = null; setSettleIndex(null);
+        cancelDragFrame(); setDragFraction(null); setDragging(false); dragPointerRef.current = null; dragRectRef.current = null; setSettleIndex(null);
       }
 
       function resetEffort() {
         if (!selection || defaultIndex < 0) return;
-        cancelDragFrame(); setDragFraction(null); setDragging(false); dragPointerRef.current = null;
+        cancelDragFrame(); setDragFraction(null); setDragging(false); dragPointerRef.current = null; dragRectRef.current = null;
         if (defaultIndex === committedIndex) { setSettleIndex(null); return; }
         setSettleIndex(defaultIndex);
         void commit(selectionForStop(selection, stops[defaultIndex]), stops[defaultIndex]);
@@ -220,7 +221,7 @@ window.__ModuleLoader__.load({
         const failed = lastFailedRef.current;
         if (failed) void commit(failed.selection, failed.target);
       }
-      function closePopup() { cancelDragFrame(); setDragFraction(null); setDragging(false); dragPointerRef.current = null; setOpen(false); }
+      function closePopup() { cancelDragFrame(); setDragFraction(null); setDragging(false); dragPointerRef.current = null; dragRectRef.current = null; setOpen(false); }
 
       // Native handlers on the portaled card read the latest render through this ref.
       latest.current = { open, eligible, stops, shownIndex, visualTone, dark, dialogId, officialLabel, finishDrag, cancelDrag, resetEffort, retryFailed, closePopup, submitIndex };
@@ -232,7 +233,7 @@ window.__ModuleLoader__.load({
           tone: current.visualTone, dark: current.dark, open: current.open, dialogId: current.dialogId,
           eligible: current.eligible,
           labelOverride: shownStop?.ultra ? shownStop.name : null, officialLabel: current.officialLabel
-        });
+        }, sessionId);
       };
       const schedulePaint = () => {
         if (paintFrameRef.current !== null) return;
@@ -240,7 +241,7 @@ window.__ModuleLoader__.load({
       };
 
       function fractionAtX(clientX) {
-        const rect = railRef.current?.getBoundingClientRect();
+        const rect = dragRectRef.current || railRef.current?.getBoundingClientRect();
         if (!rect || rect.width <= 30) return 0;
         const raw = clamp((clientX - rect.left - 15) / (rect.width - 30), 0, 1);
         return applyUltraResistance(raw, latest.current.stops || stops);
@@ -257,7 +258,7 @@ window.__ModuleLoader__.load({
       }, [controller]);
 
       useEffect(() => {
-        clearTimer(); cancelDragFrame(); dragPointerRef.current = null; setDragFraction(null); setDragging(false); setSettleIndex(null); setFlash(0);
+        clearTimer(); cancelDragFrame(); dragPointerRef.current = null; dragRectRef.current = null; setDragFraction(null); setDragging(false); setSettleIndex(null); setFlash(0);
         seqRef.current += 1;
         lastFailedRef.current = null;
         setError('');
@@ -278,7 +279,7 @@ window.__ModuleLoader__.load({
       // hover tooltip. The accessible name stays official, only the visual
       // title attribute is suppressed and restored when this session unmounts.
       useEffect(() => {
-        const trigger = findModelTrigger(model);
+        const trigger = findModelTrigger(model, sessionId);
         if (!trigger) return undefined;
         let originalTitle = trigger.getAttribute('title');
         if (originalTitle !== null) trigger.removeAttribute('title');
@@ -293,7 +294,7 @@ window.__ModuleLoader__.load({
           observer.disconnect();
           if (trigger.isConnected && originalTitle !== null) trigger.setAttribute('title', originalTitle);
         };
-      }, [model?.name, model?.id]);
+      }, [model?.name, model?.id, sessionId]);
 
       // Restore Ultra only for the exact session + provider + model where it was chosen.
       useEffect(() => {
@@ -324,7 +325,7 @@ window.__ModuleLoader__.load({
         return () => clearInterval(timer);
       }, [ultraActive, sessionId]);
 
-      useEffect(() => { if (!eligible) { closePopup(); eraseOfficial(officialT); } }, [eligible, officialT]);
+      useEffect(() => { if (!eligible) { closePopup(); eraseOfficial(officialT, sessionId); } }, [eligible, officialT, sessionId]);
 
       // Click capture catches pointer and Enter/Space activation of the official
       // row before React's own detail-pane handler can run.
@@ -337,10 +338,11 @@ window.__ModuleLoader__.load({
           if (!inMenu) {
             // The official trigger opens the menu after this capture handler; one
             // deferred paint is enough. Ordinary page clicks do zero DOM queries.
-            if (target && typeof target.closest === 'function' && target.closest('button[aria-haspopup="menu"]')) schedulePaint();
+            const trigger = target && typeof target.closest === 'function' ? target.closest('button[aria-haspopup="menu"]') : null;
+            if (trigger && ownsComposer(trigger, sessionId)) schedulePaint();
             return;
           }
-          const button = findEffortButton(officialT, target);
+          const button = findEffortButton(officialT, target, sessionId);
           if (button) {
             event.preventDefault();
             event.stopPropagation();
@@ -358,9 +360,9 @@ window.__ModuleLoader__.load({
         return () => {
           document.removeEventListener('click', onClick, true);
           if (paintFrameRef.current !== null) { cancelAnimationFrame(paintFrameRef.current); paintFrameRef.current = null; }
-          eraseOfficial(officialT);
+          eraseOfficial(officialT, sessionId);
         };
-      }, [officialT]);
+      }, [officialT, sessionId]);
 
       // Paint on every render: drag frames, official label refreshes, theme
       // changes, menu reopen and initial HMR activation all pass through here.
@@ -369,36 +371,45 @@ window.__ModuleLoader__.load({
       // Follow the official row; if the official menu disappears, so does the popup.
       useLayoutEffect(() => {
         if (!open) return;
+        let frame = null;
         const reposition = () => {
-          const button = findEffortButton(officialT);
+          const button = findEffortButton(officialT, undefined, sessionId);
           if (!button) { closePopup(); return; }
           const height = cardRef.current?.offsetHeight || 128;
           const menu = button.closest('[data-model-menu]');
           const next = placePopup((menu || button).getBoundingClientRect(), height, window.innerWidth, window.innerHeight);
           setPosition(previous => previous && previous.side === next.side && previous.left === next.left && previous.top === next.top && previous.width === next.width ? previous : next);
         };
+        const scheduleReposition = () => {
+          // Scroll or resize can move the rail under an active drag: drop cached
+          // geometry and coalesce every trigger into one measurement frame.
+          dragRectRef.current = null;
+          if (frame !== null) return;
+          frame = requestAnimationFrame(() => { frame = null; reposition(); });
+        };
         reposition();
-        window.addEventListener('resize', reposition);
-        document.addEventListener('scroll', reposition, true);
+        window.addEventListener('resize', scheduleReposition);
+        document.addEventListener('scroll', scheduleReposition, true);
         let observer = null;
         if (cardRef.current && typeof ResizeObserver === 'function') {
-          observer = new ResizeObserver(reposition);
+          observer = new ResizeObserver(scheduleReposition);
           observer.observe(cardRef.current);
         }
         return () => {
-          window.removeEventListener('resize', reposition);
-          document.removeEventListener('scroll', reposition, true);
+          if (frame !== null) cancelAnimationFrame(frame);
+          window.removeEventListener('resize', scheduleReposition);
+          document.removeEventListener('scroll', scheduleReposition, true);
           observer?.disconnect();
         };
-      }, [open, officialT]);
+      }, [open, officialT, sessionId]);
 
       // The popup is anchored to the official menu's lifetime. If that menu is
       // closed from anywhere else, do not leave an orphaned floating window.
       useEffect(() => {
         if (!open) return;
-        const guard = setInterval(() => { if (!findEffortButton(officialT)) closePopup(); }, 120);
+        const guard = setInterval(() => { if (!findEffortButton(officialT, undefined, sessionId)) closePopup(); }, 120);
         return () => clearInterval(guard);
-      }, [open, officialT]);
+      }, [open, officialT, sessionId]);
 
       // Keep the official menu alive while interacting with the portal, without
       // moving keyboard focus out of the official menu's React subtree.
@@ -426,6 +437,7 @@ window.__ModuleLoader__.load({
           cancelDragFrame();
           dragPointerRef.current = event.pointerId;
           dragXRef.current = event.clientX;
+          dragRectRef.current = railRef.current?.getBoundingClientRect() || null;
           setDragging(true);
           setDragFraction(fractionAtX(event.clientX));
         };
@@ -453,23 +465,30 @@ window.__ModuleLoader__.load({
           const current = latest.current;
           if (!current.open) return;
           if (event.ctrlKey || event.metaKey || event.altKey) return;
-          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); latest.current.closePopup(); return; }
-          if (event.key === 'Tab') { latest.current.closePopup(); return; }
-          if (!current.eligible || !current.stops.length) return;
+          const key = event.key;
+          let action = 'move';
           let next = current.shownIndex;
-          if (event.key === 'ArrowRight' || event.key === 'ArrowUp') next++;
-          else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') next--;
-          else if (event.key === 'Home') next = 0;
-          else if (event.key === 'End') next = current.stops.length - 1;
-          else if (event.key.toLowerCase() === 'r') { event.preventDefault(); event.stopPropagation(); latest.current.resetEffort(); return; }
-          else if (event.key.toLowerCase() === 't') { event.preventDefault(); event.stopPropagation(); latest.current.retryFailed(); return; }
+          if (key === 'Escape') action = 'escape';
+          else if (key === 'Tab') action = 'tab';
+          else if (key === 'ArrowRight' || key === 'ArrowUp') next++;
+          else if (key === 'ArrowLeft' || key === 'ArrowDown') next--;
+          else if (key === 'Home') next = 0;
+          else if (key === 'End') next = current.stops.length - 1;
+          else if (key.toLowerCase() === 'r') action = 'reset';
+          else if (key.toLowerCase() === 't') action = 'retry';
           else return;
+          if (!findEffortButton(officialT, undefined, sessionId)) return;
+          if (action === 'escape') { event.preventDefault(); event.stopPropagation(); latest.current.closePopup(); return; }
+          if (action === 'tab') { latest.current.closePopup(); return; }
+          if (action === 'reset') { event.preventDefault(); event.stopPropagation(); latest.current.resetEffort(); return; }
+          if (action === 'retry') { event.preventDefault(); event.stopPropagation(); latest.current.retryFailed(); return; }
+          if (!current.eligible || !current.stops.length) return;
           event.preventDefault(); event.stopPropagation();
           latest.current.submitIndex(clamp(next, 0, current.stops.length - 1), true);
         };
         const onOutsideDown = event => {
           if (cardRef.current?.contains(event.target)) return;
-          if (event.target?.closest?.('[data-model-menu][role="menu"]') && findEffortButton(officialT, event.target)) return;
+          if (event.target?.closest?.('[data-model-menu][role="menu"]') && findEffortButton(officialT, event.target, sessionId)) return;
           closePopup();
         };
         const onWindowBlur = () => {
@@ -500,7 +519,7 @@ window.__ModuleLoader__.load({
           document.removeEventListener('keydown', onKeyDown, true);
           document.removeEventListener('pointerdown', onOutsideDown, true);
         };
-      }, [open, Portal, officialT]);
+      }, [open, Portal, officialT, sessionId]);
 
       // Only a completed landing on the far-right stop celebrates. Opening while
       // already parked there is not an arrival.
@@ -574,6 +593,7 @@ window.__ModuleLoader__.load({
         ? h(Portal, null, h('div', { className: `${P}-scope`, 'data-cxc-dark': dark ? 'true' : undefined, style: toneStyle },
           h('section', {
             ref: cardRef, id: dialogId, role: 'dialog', 'aria-modal': 'false', 'aria-label': text('effort'),
+            'data-cxc-session': sessionId,
             className: `${P}-card${peak ? ' cxc-peak' : ''}${ultraVisual ? ' cxc-ultra' : ''}`,
             style: { left: position.left, top: position.top, width: position.width, ...toneStyle }
           }, header, body)))
@@ -593,7 +613,7 @@ window.__ModuleLoader__.load({
       }
     };
     Object.defineProperty(plugin, '__test', {
-      value: { NS, P, zh, en, stopsFor, selectionForStop, indexForFraction, fractionForIndex, toneFor, tonesForStops, toneAtFraction, labelGradient, buildSparkles, buildUltraSparkles, buildBloom, placePopup, isPeakId, mixHex, ULTRA_STOP_ID, ultraBaseFor, ultraModeKey, readUltraFlag, writeUltraFlag, postUltraMode, fetchUltraSettings, applyUltraResistance, prefersReducedMotion, DEFAULT_ULTRA_FLASH_TEXT }
+      value: { NS, P, zh, en, stopsFor, selectionForStop, indexForFraction, fractionForIndex, toneFor, tonesForStops, toneAtFraction, labelGradient, buildSparkles, buildUltraSparkles, buildBloom, placePopup, isPeakId, mixHex, ULTRA_STOP_ID, ultraBaseFor, ultraModeKey, readUltraFlag, writeUltraFlag, postUltraMode, fetchUltraSettings, applyUltraResistance, prefersReducedMotion, DEFAULT_ULTRA_FLASH_TEXT, composerSessionOf, menuTrigger, menuOwner, ownsMenu, ownsComposer, findOwnedMenu, findEffortButton, paintOfficial, eraseOfficial, findModelTrigger }
     });
     return plugin;
   }

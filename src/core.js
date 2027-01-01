@@ -137,13 +137,73 @@
     }
 
     /* ---------- official-row DOM bridge (scoped, reversible, fail-closed) ---------- */
-    function findEffortButton(officialT, target) {
+    /** The composer card is the DOM ownership boundary for one Conversation. */
+    function composerSessionOf(node) {
+      const composer = node && typeof node.closest === 'function' ? node.closest('[data-composer-session]') : null;
+      return composer ? composer.getAttribute('data-composer-session') || null : null;
+    }
+
+    /** ModelSelect keeps its menu id on the trigger and mirrors it in aria-controls. */
+    function menuTrigger(menu) {
+      if (!menu || !menu.id || typeof document === 'undefined') return null;
+      for (const trigger of document.querySelectorAll('button[aria-haspopup="menu"][aria-controls]')) {
+        if (trigger.getAttribute('aria-controls') === menu.id) return trigger;
+      }
+      return null;
+    }
+
+    // Resolution is needed on every paint (including every drag frame), so keep
+    // the menu → trigger → composer owner cached per menu. A trigger's
+    // aria-controls / composer session is revalidated so a closing or remounted
+    // menu cannot keep stale ownership.
+    const MENU_OWNER_CACHE = new WeakMap();
+    function menuOwner(menu) {
+      if (!menu || menu.getAttribute('role') !== 'menu') return null;
+      const id = menu.id || '';
+      const cached = MENU_OWNER_CACHE.get(menu);
+      if (cached && cached.id === id && cached.trigger.isConnected
+        && cached.trigger.getAttribute('aria-controls') === id) {
+        const owner = composerSessionOf(cached.trigger);
+        if (owner === cached.session) return cached.session;
+      }
+      const trigger = menuTrigger(menu);
+      const owner = composerSessionOf(trigger);
+      if (!trigger || owner === null) {
+        MENU_OWNER_CACHE.delete(menu);
+        return null;
+      }
+      MENU_OWNER_CACHE.set(menu, { id, trigger, session: owner });
+      return owner;
+    }
+
+    function ownsMenu(menu, sessionId) {
+      return sessionId !== undefined && sessionId !== null && menuOwner(menu) === String(sessionId);
+    }
+
+    function ownsComposer(node, sessionId) {
+      return sessionId !== undefined && sessionId !== null && composerSessionOf(node) === String(sessionId);
+    }
+
+    /** Resolve only this Studio's open menu; never fall back to another Conversation. */
+    function findOwnedMenu(sessionId, target) {
+      if (sessionId === undefined || sessionId === null || !sessionId) return null;
       let menu = null;
       if (target && typeof target.closest === 'function') {
         menu = target.closest('[data-model-menu]');
         if (menu && menu.getAttribute('role') !== 'menu') return null;
       }
-      if (!menu) menu = document.querySelector('[data-model-menu][role="menu"]');
+      if (!menu) {
+        if (typeof document === 'undefined') return null;
+        for (const candidate of document.querySelectorAll('[data-model-menu][role="menu"]')) {
+          if (ownsMenu(candidate, sessionId)) return candidate;
+        }
+        return null;
+      }
+      return menu && ownsMenu(menu, sessionId) ? menu : null;
+    }
+
+    function findEffortButton(officialT, target, sessionId) {
+      const menu = findOwnedMenu(sessionId, target);
       if (!menu) return null;
       const buttons = [...menu.children].filter(el => el.tagName === 'BUTTON' && el.getAttribute('role') === 'menuitem');
       if (buttons.length < 2) return null;
@@ -174,9 +234,9 @@
     }
 
     const PAINT_CACHE = new WeakMap();
-    function paintOfficial(officialT, { tone, dark, open, dialogId, eligible, labelOverride, officialLabel }) {
+    function paintOfficial(officialT, { tone, dark, open, dialogId, eligible, labelOverride, officialLabel }, sessionId) {
       if (!eligible) return;
-      const button = findEffortButton(officialT);
+      const button = findEffortButton(officialT, undefined, sessionId);
       const value = officialValueSpan(button);
       if (!button || !value) return;
       let cache = PAINT_CACHE.get(button);
@@ -191,8 +251,12 @@
       // During a drag only the gradient changes. The other declarations are
       // written once per official-row node instead of on every pointer frame.
       const gradient = labelGradient(tone, dark);
-      if (cache.gradient !== gradient || value.style.backgroundClip !== 'text' || value.style.color !== 'transparent') {
+      const styleMissing = !cache.styled || value.style.backgroundClip !== 'text' || value.style.color !== 'transparent';
+      if (cache.gradient !== gradient || styleMissing) {
         value.style.backgroundImage = gradient;
+        cache.gradient = gradient;
+      }
+      if (styleMissing) {
         value.style.backgroundClip = 'text';
         value.style.webkitBackgroundClip = 'text';
         value.style.color = 'transparent';
@@ -200,7 +264,7 @@
         value.style.fontWeight = '620';
         value.style.letterSpacing = '.015em';
         value.style.transition = 'filter .2s ease';
-        cache.gradient = gradient;
+        cache.styled = true;
       }
       if (labelOverride) {
         if (!value.hasAttribute('data-cxc-label-before-ultra')) value.setAttribute('data-cxc-label-before-ultra', officialLabel || 'Max');
@@ -211,8 +275,8 @@
       }
     }
 
-    function eraseOfficial(officialT) {
-      const button = findEffortButton(officialT);
+    function eraseOfficial(officialT, sessionId) {
+      const button = findEffortButton(officialT, undefined, sessionId);
       if (!button) return;
       PAINT_CACHE.delete(button);
       button.removeAttribute('data-cxc-effort-row');
@@ -229,12 +293,13 @@
     }
 
     /** Find the shipped bottom model trigger (never rows inside the model menu). */
-    function findModelTrigger(model) {
+    function findModelTrigger(model, sessionId) {
       if (!model || typeof document === 'undefined') return null;
       const names = [model.name, model.id].filter(Boolean).map(String);
       if (!names.length) return null;
       for (const button of document.querySelectorAll('button[type="button"][aria-haspopup="menu"]')) {
         if (button.closest('[data-model-menu]') || button.getAttribute('role') === 'menuitem') continue;
+        if (sessionId !== undefined && !ownsComposer(button, sessionId)) continue;
         const text = button.textContent || '';
         if (names.some(name => text.includes(name))) return button;
       }

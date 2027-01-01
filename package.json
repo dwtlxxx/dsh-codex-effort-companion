@@ -38,7 +38,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node scripts/build.mjs --check && node test/contract.test.mjs && node test/host.test.mjs"
+    "test": "node scripts/build.mjs --check && node test/contract.test.mjs && node test/host.test.mjs && node test/studio-multi.test.mjs"
   },
   "engines": {
     "dsh": "^0.4.0-rc.1"

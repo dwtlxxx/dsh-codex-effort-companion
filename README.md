@@ -58,18 +58,20 @@ DSH Desktop → 插件 → 添加插件，选择克隆下来的目录并启用�
 
 - **拖动限帧**：`pointermove` 只记最新 x，用 `requestAnimationFrame` 每帧最多一次 state 更新；抬起/取消/关闭时同步 flush 最后一帧并取消挂起 rAF，最终值不丢。
 - **粒子走合成器**：22 颗星尘 + 18 颗 Ultra 星屑从动画 `left`（触发 layout）改为 `transform: translate3d` + opacity，并加 `will-change`，不再每帧重排轨道。
-- **减少 DOM 写入**：`paintOfficial` 用 WeakMap 缓存每行已写属性；首帧后拖动只更新变化中的渐变，不再每帧重写 7 个静态 style 与 3 个 ARIA 属性；退出时清缓存与内联样式。
+- **减少 DOM 写入**：`paintOfficial` 用 WeakMap 缓存每行已写属性；ARIA 仅在打开/关闭状态变化时写。渐变变化帧只写 `backgroundImage`，静态 7 个 style 仅在首帧/样式缺失时补写（渐变未变帧零写入）；退出时清缓存与内联样式。
 - **减少 React 分配**：星尘/星屑/抵达粒子元素、图标、静态 `<style>` 按实例 `useMemo` 复用，拖动时不再每帧重建 40 个静态节点。
 - **文档点击早退**：无菜单时普通点击不再查官方菜单/排 rAF；只有点带 `aria-haspopup=menu` 的触发按钮才延后画一次。
 - **换页安静**：挂载不主动 load 官方 store；设置 GET 只在打开时请求，同值不 setState。
-- **源码拆分**：`core.js` 250 行（色板/选择/装饰/阻力曲线/官方行桥）、`ultra.js` 97 行、`client.js` 600 行、`styles.css` 212 行；构建内联为单产物 63.1KB / 946 行。当前 `docs/` 只留两份文档，未引用的旧截图已移走。
+- **归属与拖动热路径（U1/F1 后）**：`menuOwner` 用 WeakMap 缓存 trigger/owner；pointerdown 缓存 rail rect，拖动帧不读 `getBoundingClientRect()`；scroll/resize/ResizeObserver 重定位用 rAF 合帧；键盘先过滤修饰键与未处理键，再做归属查询。
+- **源码拆分**：`core.js` 315 行（色板/选择/装饰/官方行桥/归属缓存）、`ultra.js` 97 行（Ultra 状态/阻力曲线/设置桥）、`client.js` 620 行（React UI）、`styles.css` 212 行；构建内联为单产物 68,489 bytes（build 报 1031 行，物理 1030 行）。当前 `docs/` 只留两份文档，未引用的旧截图已移走。
 - **审计收尾**：reduced-motion 下显示静态可见的扫光文字且不启动 1.8s 计时；文件→配置回填的 Promise 拒绝被捕获并在下一轮重试、不再 unhandledRejection；已存 Ultra 的会话恢复时不再先 POST 一次 false；错误文字撑高卡片时用 ResizeObserver 重新定位；Ctrl/Cmd/Alt 不再被快捷键劫持；窗口失焦/pointercancel 会取消拖拽；切模型会清掉失败态和旧 seq；移除未使用的 remote 注入与 latest 字段；拖拽始终读最新 stops。
 
 ## 兼容与验证
 
-- 包 **0.5.2**，DSH Desktop `0.4.0-rc.1`，`engines.dsh: ^0.4.0-rc.1`。
+- 包 **0.5.2**，当前针对已安装 DSH Desktop `0.4.0-rc.2` 的源码与自动测试验证（未做真实 GUI E2E），`engines.dsh: ^0.4.0-rc.1`。
 - v0.5.2 兼容性更新：旧 `engines.dsh` 上限拒绝了 0.4.0-rc.1；对照 0.4.0-alpha.1/2/3 升级指南，本插件使用的 slot、systemPrompt、webServer、模型菜单 DOM 钩子均保留。重载后插件 fiber `active`、Config 为 `schema`、客户端 `conversation.input.right` occupant `active:true`。
-- `npm test`：先 `scripts/build.mjs --check` 验证产物不陈旧，再 **31 / 31** 通过（客户端 24 + 宿主 7）；`client.js` 63.1KB / 946 行。
+- **U1/F1 多 Conversation 归属修复（2026-12-31，main 分支；尚未打新 tag，未包含在 v0.5.2 tag 中）**：按 `menu.id → trigger[aria-controls] → closest('[data-composer-session]') → sessionId` 解析菜单归属；点击、键盘、指针、Ultra 同步、官方行绘制/ARIA 与模型触发器 title 均只作用于所属会话；无法解析归属时 fail-closed，不再回退到全页第一个菜单。归属解析按 menu 做 WeakMap 缓存，拖动帧不重复扫描 trigger；同时完成拖动热路径优化（渐变帧只写 backgroundImage、rail rect 缓存、重定位 rAF 合帧、键盘早退）。详见 [docs/DESIGN.md](docs/DESIGN.md) 与 [docs/VERIFICATION.md](docs/VERIFICATION.md)。
+- `npm test`：先 `scripts/build.mjs --check` 验证产物不陈旧，再 **33 / 33** 通过（客户端 24 + 宿主 7 + 多实例归属 2；其中 1 项真实挂载两个 Studio，1 项测归属解析与热缓存）；`client.js` 68,489 bytes / 1031 行（build 口径）。
 - 官方 Config 已被运行中的 `cordis_inspect` 识别为 `schema`（三项 volatile）；插件版本 HMR 应用成功。
 - v0.3 期间确实观察到宿主 Ultra section 进入当前会话，离开 Ultra 后 DSH 提示该 section 的 earlier instructions 不再适用，说明条件注入/撤回路径工作。
 - 这轮 v0.4 的最终视觉/阻力没有实机拖动截图：当时 DSH 窗口正在被另一会话的 UI 测试/费用面板使用，不能干扰。特效和阻力由构建、CSS/源码检查与纯函数测试确认；实际观感以你那边加载结果为准。
@@ -79,14 +81,15 @@ DSH Desktop → 插件 → 添加插件，选择克隆下来的目录并启用�
 
 - `index.js`：官方 `Config`、提示词双向同步、systemPrompt section、同源 HTTP 桥与探针。
 - `ultra-prompt.md`：可直接编辑的注入文本（与插件页 `prompt` 同步）。
-- `src/core.js`：色板/插值/档位/粒子公式、阻力曲线、原美术图标、定位、官方行 DOM 桥与元数据缓存。
-- `src/ultra.js`：Ultra 条件、状态持久化、同源 POST、官方配置读取、reduced-motion 探测。
+- `src/core.js`：色板/插值/档位/粒子公式、原美术图标、定位、官方行 DOM 桥与元数据缓存。
+- `src/ultra.js`：Ultra 条件与阻力曲线、状态持久化、同源 POST、官方配置读取、reduced-motion 探测。
 - `src/client.js`、`src/styles.css`：UI 状态机、滑条、原美术、Ultra 特效与抵达扫光；`client.js` 为构建产物。
 - `test/contract.test.mjs`、`test/host.test.mjs`：客户端/宿主合同与回归测试。
+- `test/studio-multi.test.mjs`、`test/studio-harness.mjs`：双 Studio 实挂回归与无依赖测试 DOM/React 壳。
 
 ```powershell
 node scripts/build.mjs   # src/client.js + src/core.js + src/ultra.js + src/styles.css -> client.js
-npm test                 # --check 产物 + 24 client + 7 host
+npm test                 # --check 产物 + 24 client + 7 host + 2 studio-multi
 ```
 
 ## 许可

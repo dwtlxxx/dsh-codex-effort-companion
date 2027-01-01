@@ -45,11 +45,11 @@ Ultra 的 `committedIndex` 由 `ultraActive` 决定；拖动中的 `settleIndex`
 
 ## v0.5 热路径与模块化
 
-- 源码模块由构建脚本按 marker 内联：`src/core.js`（250 行，helper/色板/粒子/阻力/定位/官方 DOM bridge）、`src/ultra.js`（97 行，Ultra 状态/设置桥）、`src/client.js`（600 行，React UI），`src/styles.css` 212 行，保留发布单产物。
-- pointer 高频路径：window pointermove 只写 `dragXRef`，`dragFrameRef` 用 rAF 合帧，每帧最多一次 setState；pointerup 用当次 clientX 最终 fraction，先取消待执行帧；close/cancel/model switch/unmount 都取消。
+- 源码模块由构建脚本按 marker 内联：`src/core.js`（315 行，helper/色板/粒子/定位/官方 DOM bridge/归属缓存）、`src/ultra.js`（97 行，Ultra 状态/阻力曲线/设置桥）、`src/client.js`（620 行，React UI），`src/styles.css` 212 行，保留发布单产物。
+- pointer 高频路径：window pointermove 只写 `dragXRef`，`dragFrameRef` 用 rAF 合帧，每帧最多一次 setState；pointerdown 缓存 rail `getBoundingClientRect()`，拖动帧不读取布局；scroll/resize/ResizeObserver 的重定位经 rAF 合帧并在事件时清 rail 缓存；pointerup 用当次 clientX 最终 fraction，先取消待执行帧；close/cancel/model switch/unmount 都取消并清缓存。
 - 合成器路径：`.cxc-spark` / `.cxc-ultra-spark` 只动画 transform/opacity；旧的 `cxc-ultra-drift` left keyframe 已删。静态粒子节点、icon、style element 用 useMemo，避免拖动重渲染时重新分配 40 个元素。
-- `paintOfficial`：WeakMap<button, cache>，缓存 row/haspopup/expanded/controls/gradient；静态 style 块仅在缺失或 React 重写时补写。erase 删除 cache。普通拖动帧只写变化中的 `backgroundImage`。
-- click capture：先判断 eligible 与 target 是否在 `[data-model-menu][role=menu]` 内；只有触发按钮才在 rAF 延后一次 paint。菜单外无关点击不查询也不排程。outside pointerdown 只在真实菜单内才查 effort row。
+- `paintOfficial`：WeakMap<button, cache>，缓存 row/haspopup/expanded/controls/gradient/styled；row/ARIA 仅在变化时写；渐变变化帧只写 `backgroundImage`，7 个静态 style 仅在首帧或样式缺失时补写；erase 删除 cache。
+- click capture：先判断 eligible 与 target 是否在 `[data-model-menu][role=menu]` 内；只有触发按钮才在 rAF 延后一次 paint。菜单外无关点击不查询也不排程。outside pointerdown 只在真实菜单内才查 effort row。keydown 先排除修饰键和未处理键，再校验归属。
 - 文件卫生：无旧截图 assets、无调试输出；host 保留可选的 Config/file sync 与只读 probe。
 
 ## v0.5.1 审计修复
@@ -68,3 +68,12 @@ Ultra 的 `committedIndex` 由 `ultraActive` 决定；拖动中的 `settleIndex`
 - 阅读已安装 0.4.0-rc.1 的 upgrade-guide v0.4.0-alpha.1/2/3：清单中的 Cordis service key/timer/agentLoop/workspace/transcript-width/client commands 等改动不触及本插件实际 surfaces。
 - 0.4 的 ModelSelect 仍有根 `[data-model-menu]`、`role="menu"`、前两个根 `menuitem`、第二个内的 span 值；trigger 仍有 `aria-haspopup="menu"`/`title`。`conversation.input.right` slot 仍存在、scope=session、registration shape 不变。
 - `systemPrompt.section/getSectionOrder`、`webServer.register` 签名未变；Config schema、client slot occupant 在 0.4 上实测 active。
+
+## 2026-12-31 · U1/F1 多 Conversation 归属隔离
+
+- 背景：DSH 右侧栏可打开另一个根会话或 continuable 子代理聊天，主/侧栏 Conversation 会各挂一个 Studio；旧实现假设全页只有一个 effort 菜单，两个 Studio 会同时拦截同一行、双写按键、双画官方行。
+- 归属边界：DSH `InputBar` 的 composer 卡片带 `[data-composer-session]`；`ModelSelect` 的触发器带 `aria-controls` 指向打开菜单的 `id`。因此先由 `menu.id` 找到唯一的 `trigger[aria-controls]`，再取其最近的 `[data-composer-session]`，与 Studio 的 `sessionId` 精确比较。
+- 过滤面：click capture、键盘处理、官方行 `paintOfficial`/`eraseOfficial`、重新定位与菜单存活守卫、外部 pointerdown、模型触发器 `title` 抑制/恢复、卸载清理。找不到归属或菜单结构不符合时 fail-closed，不回退到全页第一个菜单。
+- 交互归属：只有所属 Studio 会打开弹窗；其 `controller`、Ultra localStorage key、宿主 POST 都沿用该 `sessionId`。弹窗 `data-cxc-session` 仅作为不可见的归属标识，供测试和诊断使用。
+- 热路径：`menuOwner` 用模块级 `WeakMap<menu, {id, trigger, session}>` 缓存归属；读取时校验菜单 id、trigger 仍连接、`aria-controls` 与当前 composer session，失配则重算/失效。`findOwnedMenu` 只遍历一次菜单并直接返回首个 owned 结果，避免重复解析；每个打开的菜单首帧扫描一次，后续拖动帧为缓存读取。
+- 单 Conversation：仍通过同一个官方 DOM 锚点接管，未改样式、布局、组件结构或模型菜单行为。新增 `test/studio-multi.test.mjs` 以两个真实 Studio 实例实挂验证；`test/studio-harness.mjs` 是零依赖测试 DOM/React 壳。
